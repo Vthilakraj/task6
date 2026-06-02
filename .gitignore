@@ -2,6 +2,6 @@ __pycache__/
 *.pyc
 *.pyo
 db.sqlite3
-staticfiles/
+# staticfiles/ — kept in git for Vercel static serving
 .env
 *.log
