@@ -1,0 +1,219 @@
+{% extends "analytics/base.html" %}
+{% block title %}Dashboard — Cinema Analytics{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+
+  <!-- Header -->
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;padding-top:1rem;">
+    <div>
+      <h1 style="font-size:1.5rem;font-weight:800;">Analytics Dashboard</h1>
+      <p style="color:#64748b;font-size:.875rem;margin-top:.25rem;">Real-time cinema performance metrics</p>
+    </div>
+    <div style="display:flex;gap:.75rem;align-items:center;">
+      <span id="last-updated" style="color:#64748b;font-size:.75rem;"></span>
+      <form method="post" action="/api/invalidate-cache/" id="cache-form">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-warning">🔄 Refresh Cache</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Revenue KPIs -->
+  <div class="stat-grid">
+    <div class="stat-box">
+      <div class="label">Daily Revenue</div>
+      <div class="value green" id="rev-daily">—</div>
+    </div>
+    <div class="stat-box">
+      <div class="label">Weekly Revenue</div>
+      <div class="value blue" id="rev-weekly">—</div>
+    </div>
+    <div class="stat-box">
+      <div class="label">Monthly Revenue</div>
+      <div class="value orange" id="rev-monthly">—</div>
+    </div>
+    <div class="stat-box">
+      <div class="label">Cancellation Rate (30d)</div>
+      <div class="value red" id="cancel-rate">—</div>
+    </div>
+    <div class="stat-box">
+      <div class="label">Total Bookings (30d)</div>
+      <div class="value blue" id="total-bookings">—</div>
+    </div>
+    <div class="stat-box">
+      <div class="label">Cancelled (30d)</div>
+      <div class="value red" id="total-cancelled">—</div>
+    </div>
+  </div>
+
+  <!-- Charts Row 1 -->
+  <div class="charts-row">
+    <div class="card">
+      <h2>Revenue Trend (Last 30 Days)</h2>
+      <canvas id="revChart" height="220"></canvas>
+    </div>
+    <div class="card">
+      <h2>Cancellation Trend (Last 30 Days)</h2>
+      <canvas id="cancelChart" height="220"></canvas>
+    </div>
+  </div>
+
+  <!-- Charts Row 2 -->
+  <div class="charts-row">
+    <div class="card">
+      <h2>Peak Booking Hours</h2>
+      <canvas id="hoursChart" height="220"></canvas>
+    </div>
+    <div class="card">
+      <h2>Top 10 Busiest Theaters — Occupancy Rate</h2>
+      <canvas id="theaterChart" height="220"></canvas>
+    </div>
+  </div>
+
+  <!-- Tables Row -->
+  <div class="charts-row">
+    <div class="card">
+      <h2>Most Popular Movies</h2>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Title</th><th>Bookings</th><th>Revenue</th></tr>
+        </thead>
+        <tbody id="movies-tbody"><tr><td colspan="4" class="loading">Loading…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>Busiest Theaters</h2>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Theater</th><th>Seats Sold</th><th>Occupancy</th></tr>
+        </thead>
+        <tbody id="theaters-tbody"><tr><td colspan="4" class="loading">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const fmt = n => '$' + parseFloat(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const fmtN = n => parseInt(n).toLocaleString();
+
+const chartDefaults = {
+  color: '#94a3b8',
+  borderColor: '#2d3748',
+};
+
+function makeLineChart(id, label, color) {
+  return new Chart(document.getElementById(id), {
+    type: 'line',
+    data: { labels: [], datasets: [{ label, data: [], borderColor: color, backgroundColor: color + '22', fill: true, tension: 0.4, pointRadius: 2 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#94a3b8' } } },
+      scales: {
+        x: { ticks: { color: '#64748b', maxTicksLimit: 8 }, grid: { color: '#1a1f2e' } },
+        y: { ticks: { color: '#64748b' }, grid: { color: '#1a1f2e' } },
+      }
+    }
+  });
+}
+
+function makeBarChart(id, label, color) {
+  return new Chart(document.getElementById(id), {
+    type: 'bar',
+    data: { labels: [], datasets: [{ label, data: [], backgroundColor: color + 'cc', borderColor: color, borderWidth: 1 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#94a3b8' } } },
+      scales: {
+        x: { ticks: { color: '#64748b' }, grid: { color: '#1a1f2e' } },
+        y: { ticks: { color: '#64748b' }, grid: { color: '#1a1f2e' } },
+      }
+    }
+  });
+}
+
+const revChart = makeLineChart('revChart', 'Revenue ($)', '#34d399');
+const cancelChart = makeLineChart('cancelChart', 'Cancellation Rate (%)', '#f87171');
+const hoursChart = makeBarChart('hoursChart', 'Bookings', '#60a5fa');
+const theaterChart = makeBarChart('theaterChart', 'Occupancy %', '#f59e0b');
+
+async function fetchRevenue() {
+  const res = await fetch('/api/revenue/');
+  const data = await res.json();
+  document.getElementById('rev-daily').textContent = fmt(data.summary.daily);
+  document.getElementById('rev-weekly').textContent = fmt(data.summary.weekly);
+  document.getElementById('rev-monthly').textContent = fmt(data.summary.monthly);
+  revChart.data.labels = data.trend.map(d => d.day);
+  revChart.data.datasets[0].data = data.trend.map(d => d.revenue);
+  revChart.update();
+}
+
+async function fetchCancellation() {
+  const res = await fetch('/api/cancellation/');
+  const data = await res.json();
+  document.getElementById('cancel-rate').textContent = data.summary.rate + '%';
+  document.getElementById('total-bookings').textContent = fmtN(data.summary.total);
+  document.getElementById('total-cancelled').textContent = fmtN(data.summary.cancelled);
+  cancelChart.data.labels = data.trend.map(d => d.day);
+  cancelChart.data.datasets[0].data = data.trend.map(d => d.rate);
+  cancelChart.update();
+}
+
+async function fetchPeakHours() {
+  const res = await fetch('/api/peak-hours/');
+  const data = await res.json();
+  const sorted = data.hours.slice().sort((a, b) => a.hour - b.hour);
+  hoursChart.data.labels = sorted.map(h => `${h.hour}:00`);
+  hoursChart.data.datasets[0].data = sorted.map(h => h.bookings);
+  hoursChart.update();
+}
+
+async function fetchMovies() {
+  const res = await fetch('/api/popular-movies/');
+  const data = await res.json();
+  const tbody = document.getElementById('movies-tbody');
+  tbody.innerHTML = data.movies.map((m, i) =>
+    `<tr><td style="color:#64748b">${i+1}</td><td>${m.title}</td><td>${fmtN(m.bookings)}</td><td style="color:#34d399">${fmt(m.revenue)}</td></tr>`
+  ).join('') || '<tr><td colspan="4" class="loading">No data</td></tr>';
+}
+
+async function fetchTheaters() {
+  const res = await fetch('/api/busiest-theaters/');
+  const data = await res.json();
+  const tbody = document.getElementById('theaters-tbody');
+  tbody.innerHTML = data.theaters.map((t, i) =>
+    `<tr><td style="color:#64748b">${i+1}</td><td>${t.name}</td><td>${fmtN(t.seats_sold)}</td><td><span class="badge badge-green">${t.occupancy_rate}%</span></td></tr>`
+  ).join('') || '<tr><td colspan="4" class="loading">No data</td></tr>';
+  theaterChart.data.labels = data.theaters.map(t => t.name.split(' ').slice(0, 2).join(' '));
+  theaterChart.data.datasets[0].data = data.theaters.map(t => t.occupancy_rate);
+  theaterChart.update();
+}
+
+async function loadAll() {
+  await Promise.all([fetchRevenue(), fetchCancellation(), fetchPeakHours(), fetchMovies(), fetchTheaters()]);
+  document.getElementById('last-updated').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+}
+
+// Invalidate cache and reload
+document.getElementById('cache-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button');
+  btn.textContent = '⏳ Refreshing…';
+  btn.disabled = true;
+  await fetch('/api/invalidate-cache/', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token }}' } });
+  await loadAll();
+  btn.textContent = '🔄 Refresh Cache';
+  btn.disabled = false;
+});
+
+loadAll();
+// Auto-refresh every 5 minutes
+setInterval(loadAll, 300000);
+</script>
+{% endblock %}

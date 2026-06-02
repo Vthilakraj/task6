@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}Cinema Admin{% endblock %}</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+  a { color: #60a5fa; text-decoration: none; }
+  .nav { background: #1e2130; border-bottom: 1px solid #2d3748; padding: 0 2rem; display: flex; align-items: center; justify-content: space-between; height: 56px; }
+  .nav .brand { font-size: 1.2rem; font-weight: 700; color: #f59e0b; }
+  .nav .user-info { font-size: .875rem; color: #94a3b8; }
+  .nav .logout-btn { background: #ef4444; color: #fff; border: none; padding: .35rem .9rem; border-radius: 6px; cursor: pointer; font-size: .8rem; margin-left: 1rem; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 1.5rem 2rem; }
+  .card { background: #1e2130; border: 1px solid #2d3748; border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem; }
+  .card h2 { font-size: 1rem; font-weight: 600; color: #94a3b8; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: .05em; }
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+  .stat-box { background: #1e2130; border: 1px solid #2d3748; border-radius: 12px; padding: 1.25rem 1.5rem; }
+  .stat-box .label { font-size: .75rem; color: #64748b; text-transform: uppercase; letter-spacing: .08em; }
+  .stat-box .value { font-size: 1.75rem; font-weight: 700; margin-top: .25rem; }
+  .stat-box .value.green { color: #34d399; }
+  .stat-box .value.blue { color: #60a5fa; }
+  .stat-box .value.orange { color: #f59e0b; }
+  .stat-box .value.red { color: #f87171; }
+  .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  @media (max-width: 900px) { .charts-row { grid-template-columns: 1fr; } }
+  canvas { width: 100% !important; }
+  table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+  th { text-align: left; padding: .6rem .75rem; color: #64748b; font-weight: 600; border-bottom: 1px solid #2d3748; font-size: .75rem; text-transform: uppercase; }
+  td { padding: .6rem .75rem; border-bottom: 1px solid #1a1f2e; }
+  tr:last-child td { border-bottom: none; }
+  .badge { display: inline-block; padding: .15rem .5rem; border-radius: 999px; font-size: .7rem; font-weight: 600; }
+  .badge-green { background: #064e3b; color: #34d399; }
+  .badge-blue { background: #1e3a5f; color: #60a5fa; }
+  .btn { display: inline-flex; align-items: center; gap: .4rem; padding: .4rem .9rem; border-radius: 8px; border: none; cursor: pointer; font-size: .8rem; font-weight: 600; transition: opacity .15s; }
+  .btn:hover { opacity: .8; }
+  .btn-primary { background: #3b82f6; color: #fff; }
+  .btn-warning { background: #d97706; color: #fff; }
+  .loading { color: #64748b; font-size: .875rem; }
+  .bar-container { display: flex; align-items: center; gap .5rem; }
+  .bar { height: 8px; border-radius: 4px; background: #3b82f6; transition: width .4s; }
+</style>
+{% block extra_head %}{% endblock %}
+</head>
+<body>
+{% if user.is_authenticated %}
+<nav class="nav">
+  <span class="brand">🎬 Cinema Analytics</span>
+  <div style="display:flex;align-items:center;">
+    <span class="user-info">{{ user.get_full_name|default:user.username }} &nbsp;|&nbsp; Admin</span>
+    <form method="post" action="/logout/" style="display:inline;">
+      {% csrf_token %}
+      <button type="submit" class="logout-btn">Logout</button>
+    </form>
+  </div>
+</nav>
+{% endif %}
+{% block content %}{% endblock %}
+</body>
+</html>
